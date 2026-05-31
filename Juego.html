@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Juego de Plataformas Neón</title>
+    <style>
+        body { margin: 0; background: #111; display: flex; flex-direction: column; justify-content: center; align-items: center; height: 100vh; font-family: sans-serif; overflow: hidden; user-select: none; }
+        
+        /* Pantalla de juego estilo cibernético */
+        #pantalla { position: relative; width: 360px; height: 360px; background: #1a1a24; border: 4px solid #00ffcc; overflow: hidden; border-radius: 12px; box-shadow: 0 0 20px #00ffcc; }
+        
+        /* Jugador estilo neón rojo */
+        #jugador { position: absolute; width: 25px; height: 25px; background: #ff3366; bottom: 0; left: 20px; transition: left 0.1s linear, bottom 0.1s linear; border-radius: 6px; box-shadow: 0 0 10px #ff3366; }
+        
+        /* Plataformas azul brillante */
+        .plataforma { position: absolute; background: #0066ff; border: 2px solid #00ccff; border-radius: 6px; box-shadow: 0 0 8px #0066ff; box-sizing: border-box; }
+        
+        /* Monedas que brillan */
+        .moneda { position: absolute; width: 16px; height: 16px; background: #ffcc00; border-radius: 50%; box-shadow: 0 0 12px #ffcc00; }
+        
+        /* Menús visuales */
+        #menu-inicio, #menu-victoria { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(20, 20, 30, 0.95); display: flex; flex-direction: column; justify-content: center; align-items: center; color: white; z-index: 100; text-align: center; }
+        #menu-victoria { background: rgba(10, 25, 15, 0.95); display: none; }
+        
+        .btn-menu { padding: 12px 30px; font-size: 18px; font-weight: bold; background: #00ffcc; color: #111; border: none; border-radius: 6px; margin-top: 15px; box-shadow: 0 0 10px #00ffcc; font-family: sans-serif; }
+        #btn-reiniciar { background: #ffcc00; color: #111; box-shadow: 0 0 10px #ffcc00; }
+        
+        /* Marcador de nivel superior */
+        #marcador { position: absolute; top: 10px; left: 10px; font-weight: bold; color: #00ffcc; font-size: 14px; z-index: 10; text-shadow: 0 0 5px #00ffcc; }
+        
+        /* Controles táctiles oscuros */
+        #controles { display: flex; justify-content: space-between; width: 360px; padding: 15px 5px; box-sizing: border-box; }
+        .grupo-flechas { display: flex; gap: 15px; }
+        .boton { width: 70px; height: 70px; background: #222; border: 2px solid #555; border-radius: 50%; font-size: 28px; font-weight: bold; color: #fff; display: flex; justify-content: center; align-items: center; box-shadow: 0 4px 6px rgba(0,0,0,0.5); }
+        .boton:active { background: #333; border-color: #00ffcc; color: #00ffcc; }
+    </style>
+</head>
+<body>
+
+<div id="pantalla">
+    <div id="marcador">Nivel: <span id="lbl-nivel">1</span> | Puntos: <span id="lbl-puntos">0</span></div>
+
+    <div id="menu-inicio">
+        <h2 style="color: #00ffcc; text-shadow: 0 0 8px #00ffcc;">PLATAFORMAS NEÓN</h2>
+        <p style="font-size: 12px; color: #888; margin: 0 15px;">¡Diseño final listo para jugar!</p>
+        <button class="btn-menu" onclick="document.getElementById('menu-inicio').style.display='none'; iniciarPartida();">JUGAR</button>
+    </div>
+
+    <div id="menu-victoria">
+        <h2 style="color: #00ffcc; text-shadow: 0 0 8px #00ffcc;">¡JUEGO COMPLETADO!</h2>
+        <p style="color: #fff;">¡Eres el rey de las plataformas!</p>
+        <button class="btn-menu" id="btn-reiniciar" onclick="location.reload();">REINICIAR</button>
+    </div>
+
+    <div id="jugador"></div>
+    <div id="elementos-nivel"></div>
+</div>
+
+<div id="controles">
+    <div class="grupo-flechas">
+        <button class="boton" onclick="moverHorizontal(-30)">◀</button>
+        <button class="boton" onclick="moverHorizontal(30)">▶</button>
+    </div>
+    <button class="boton" onclick="saltar()">▲</button>
+</div>
+
+<script>
+let nivel = 1;
+let puntos = 0;
+let posLeft = 20;
+let posBottom = 0;
+let enSalto = false;
+let bucleGravedad;
+
+const mapas = {
+    1: {
+        plataformas: [{ L: 90, B: 60, W: 120, H: 15 }, { L: 190, B: 130, W: 120, H: 15 }],
+        monedas: [{ L: 140, B: 95 }, { L: 240, B: 165 }]
+    },
+    2: {
+        plataformas: [{ L: 40, B: 60, W: 100, H: 15 }, { L: 150, B: 120, W: 100, H: 15 }, { L: 60, B: 190, W: 100, H: 15 }],
+        monedas: [{ L: 80, B: 95 }, { L: 190, B: 155 }, { L: 100, B: 225 }]
+    },
+    3: {
+        plataformas: [{ L: 30, B: 60, W: 100, H: 15 }, { L: 110, B: 120, W: 100, H: 15 }, { L: 190, B: 180, W: 100, H: 15 }],
+        monedas: [{ L: 70, B: 95 }, { L: 150, B: 155 }, { L: 230, B: 215 }]
+    }
+};
+
+function iniciarPartida() {
+    nivel = 1;
+    puntos = 0;
+    cargarNivel();
+    clearInterval(bucleGravedad);
+    bucleGravedad = setInterval(aplicarGravedad, 50);
+}
+
+function cargarNivel() {
+    document.getElementById("lbl-nivel").innerText = nivel;
+    document.getElementById("lbl-puntos").innerText = puntos;
+    posLeft = 20;
+    posBottom = 0;
+    actualizarGraficos();
+    
+    let contenedor = document.getElementById("elementos-nivel");
+    contenedor.innerHTML = "";
+    let datos = mapas[nivel];
+    
+    datos.plataformas.forEach(p => {
+        let div = document.createElement("div");
+        div.className = "plataforma";
+        div.style.left = p.L + "px";
+        div.style.bottom = p.B + "px";
+        div.style.width = p.W + "px";
+        div.style.height = p.H + "px";
+        contenedor.appendChild(div);
+    });
+    
+    datos.monedas.forEach((m, indice) => {
+        let div = document.createElement("div");
+        div.className = "moneda";
+        div.id = "moneda-" + indice;
+        div.style.left = m.L + "px";
+        div.style.bottom = m.B + "px";
+        contenedor.appendChild(div);
+    });
+}
+
+function moverHorizontal(distancia) {
+    posLeft += distancia;
+    if (posLeft < 0) posLeft = 0;
+    if (posLeft > 335) posLeft = 335;
+    verificarMonedas();
+    actualizarGraficos();
+}
+
+function saltar() {
+    if (enSalto) return;
+    let apoyado = false;
+    if (posBottom === 0) apoyado = true;
+    mapas[nivel].plataformas.forEach(p => {
+        if (posLeft + 25 >= p.L && posLeft <= p.L + p.W && posBottom === p.B + p.H) apoyado = true;
+    });
+    if (!apoyado) return;
+
+    enSalto = true;
+    posBottom += 85;
+    actualizarGraficos();
+    verificarMonedas();
+    setTimeout(() => { enSalto = false; }, 180);
+}
+
+function aplicarGravedad() {
+    if (enSalto) return;
+    let sobrePlataforma = false;
+    let datos = mapas[nivel];
+    
+    datos.plataformas.forEach(p => {
+        if (posLeft + 25 >= p.L && posLeft <= p.L + p.W) {
+            if (posBottom >= p.B + p.H && posBottom <= p.B + p.H + 15) {
+                posBottom = p.B + p.H;
+                sobrePlataforma = true;
+            }
+        }
+    });
+    if (!sobrePlataforma && posBottom > 0) {
+        posBottom -= 10;
+        if (posBottom < 0) posBottom = 0;
+    }
+    verificarMonedas();
+    actualizarGraficos();
+}
+
+function verificarMonedas() {
+    let datos = mapas[nivel];
+    datos.monedas.forEach((m, indice) => {
+        let el = document.getElementById("moneda-" + indice);
+        if (el && el.style.display !== "none") {
+            if (Math.abs(posLeft - m.L) < 28 && Math.abs(posBottom - m.B) < 28) {
+                el.style.display = "none";
+                puntos += 10;
+                document.getElementById("lbl-puntos").innerText = puntos;
+                revisarFinNivel();
+            }
+        }
+    });
+}
+
+function revisarFinNivel() {
+    let monedasRestantes = false;
+    let datos = mapas[nivel];
+    datos.monedas.forEach((m, indice) => {
+        let el = document.getElementById("moneda-" + indice);
+        if (el && el.style.display !== "none") monedasRestantes = true;
+    });
+    if (!monedasRestantes) {
+        if (nivel < 3) {
+            nivel++;
+            cargarNivel();
+        } else {
+            clearInterval(bucleGravedad);
+            document.getElementById("menu-victoria").style.display = "flex";
+        }
+    }
+}
+
+function actualizarGraficos() {
+    let j = document.getElementById("jugador");
+    j.style.left = posLeft + "px";
+    j.style.bottom = posBottom + "px";
+}
+</script>
+</body>
+  </html>
+  
